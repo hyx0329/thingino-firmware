@@ -1,0 +1,14 @@
+{
+  "motors": {
+    "is_spi": false,
+    "gpio_pan": "112 111 110 109",
+    "gpio_tilt": "105 106 107 108",
+    "gpio_invert": false,
+    "homing": true,
+    "steps_pan": 3824,
+    "steps_tilt": 910,
+    "speed_pan": 400,
+    "speed_tilt": 300,
+    "pos_0": "1912,455"
+  }
+}

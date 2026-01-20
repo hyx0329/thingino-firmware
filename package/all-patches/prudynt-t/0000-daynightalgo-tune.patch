@@ -1,0 +1,41 @@
+diff --git a/src/Config.cpp b/src/Config.cpp
+index ce8a955..156c792 100644
+--- a/src/Config.cpp
++++ b/src/Config.cpp
+@@ -435,8 +435,8 @@ std::vector<ConfigItem<int>> CFG::getIntItems() {
+       {"daynight.switch_below_percent", daynight.switch_below_percent, 15, [](const int &v) { return v >= 0 && v <= 100; }},
+       {"daynight.switch_above_percent", daynight.switch_above_percent, 80, [](const int &v) { return v >= 0 && v <= 100; }},
+       {"daynight.tolerance_percent", daynight.tolerance_percent, 50, [](const int &v) { return v >= 0 && v <= 100; }},
+-      {"daynight.total_gain_night_threshold", daynight.total_gain_night_threshold, 3000, [](const int &v) { return v >= 0 && v <= 10000; }},
+-      {"daynight.total_gain_day_threshold", daynight.total_gain_day_threshold, 300, [](const int &v) { return v >= 0 && v <= 10000; }},
++      {"daynight.total_gain_night_threshold", daynight.total_gain_night_threshold, 3000, [](const int &v) { return v >= 0 && v <= 1000000; }},
++      {"daynight.total_gain_day_threshold", daynight.total_gain_day_threshold, 300, [](const int &v) { return v >= 0 && v <= 1000000; }},
+       {"daynight.sample_interval_ms", daynight.sample_interval_ms, 1000, [](const int &v) { return v >= 100 && v <= 60000; }},
+       {"general.imp_polling_timeout", general.imp_polling_timeout, 500, [](const int &v) { return v >= 1 && v <= 5000; }},
+       {"general.osd_pool_size", general.osd_pool_size, 1024, [](const int &v) { return v >= 0 && v <= 65535; }},
+diff --git a/src/DayNightAlgo.hpp b/src/DayNightAlgo.hpp
+index dd0737e..763174b 100644
+--- a/src/DayNightAlgo.hpp
++++ b/src/DayNightAlgo.hpp
+@@ -165,8 +165,8 @@ inline Decision simple_decide(const SimpleParams &p, SimpleState &s, int total_g
+ 
+   // If total_gain is available, use it (T23, T31, C100)
+   if (total_gain >= 0) {
+-    // Night detection: gain above threshold
+-    if (total_gain > p.total_gain_night_threshold) {
++    // Night detection: day mode and gain above threshold
++    if (!s.is_night && total_gain > p.total_gain_night_threshold) {
+       s.day_count = 0;
+       if (++s.night_count >= p.night_count_threshold) {
+         if (!s.is_night) {
+@@ -176,8 +176,8 @@ inline Decision simple_decide(const SimpleParams &p, SimpleState &s, int total_g
+         }
+       }
+     }
+-    // Day detection: gain below threshold
+-    else if (total_gain < p.total_gain_day_threshold) {
++    // Day detection: night mode and gain below threshold
++    else if (s.is_night && total_gain < p.total_gain_day_threshold) {
+       s.night_count = 0;
+       if (++s.day_count >= p.day_count_threshold) {
+         if (s.is_night) {

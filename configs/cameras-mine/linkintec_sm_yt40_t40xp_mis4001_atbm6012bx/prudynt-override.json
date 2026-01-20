@@ -1,0 +1,54 @@
+{
+    "sensor": {
+        "model": "mis4001",
+        "chip_id": 4881,
+        "i2c_address": 48,
+        "height": 1440,
+        "width": 2560,
+        "min_fps": 5,
+        "boot": 0,
+        "fps": 30,
+        "gpio_reset": 92,
+        "i2c_bus": 3,
+        "mclk": 2,
+        "video_interface": 1
+    },
+    "daynight": {
+        "enabled": true,
+        "total_gain_day_threshold": 53000,
+        "total_gain_night_threshold": 220000,
+        "night_count_threshold": 6,
+        "day_count_threshold": 4,
+        "controls": {
+            "color": true,
+            "ircut": true,
+            "ir850": true,
+            "ir940": true,
+            "white": false
+        }
+    },
+    "stream0": {
+        "osd": {
+            "brightness": {
+                "enabled": false
+            },
+            "uptime": {
+                "format": "Up:%04luD%02luH%02luM"
+            },
+            "usertext": {
+                "enabled": false
+            }
+        }
+    },
+    "stream1": {
+        "osd": {
+            "brightness": {
+                "enabled": false,
+                "format": "Gain: %b%% Avg: %a%% %m"
+            },
+            "uptime": {
+                "format": "Uptime: %04luD%02luH%02luM"
+            }
+        }
+    }
+}

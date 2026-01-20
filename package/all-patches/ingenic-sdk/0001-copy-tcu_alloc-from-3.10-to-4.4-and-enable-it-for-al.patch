@@ -1,0 +1,169 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hyx0329 <hyx0329@outlook.com>
+Date: Thu, 15 Jan 2026 18:18:46 +0800
+Subject: [PATCH 1/2] copy tcu_alloc from 3.10 to 4.4 and enable it for all
+ kernels
+
+---
+ 4.4/misc/tcu_alloc/Kbuild      |  9 ++++
+ 4.4/misc/tcu_alloc/tcu_alloc.c | 85 ++++++++++++++++++++++++++++++++++
+ 4.4/misc/tcu_alloc/tcu_alloc.h | 19 ++++++++
+ Kbuild                         |  8 ++--
+ 4 files changed, 116 insertions(+), 5 deletions(-)
+ create mode 100644 4.4/misc/tcu_alloc/Kbuild
+ create mode 100644 4.4/misc/tcu_alloc/tcu_alloc.c
+ create mode 100644 4.4/misc/tcu_alloc/tcu_alloc.h
+
+diff --git a/4.4/misc/tcu_alloc/Kbuild b/4.4/misc/tcu_alloc/Kbuild
+new file mode 100644
+index 00000000..9ffe3974
+--- /dev/null
++++ b/4.4/misc/tcu_alloc/Kbuild
+@@ -0,0 +1,9 @@
++DIR := $(KERNEL_VERSION)/misc/tcu_alloc
++
++TCU_ALLOC_MODULE := tcu_alloc
++OBJS := $(DIR)/tcu_alloc.o
++
++obj-m += $(TCU_ALLOC_MODULE).o
++
++$(TCU_ALLOC_MODULE)-objs := $(OBJS)
++
+diff --git a/4.4/misc/tcu_alloc/tcu_alloc.c b/4.4/misc/tcu_alloc/tcu_alloc.c
+new file mode 100644
+index 00000000..85a1b9bf
+--- /dev/null
++++ b/4.4/misc/tcu_alloc/tcu_alloc.c
+@@ -0,0 +1,85 @@
++#include <linux/module.h>
++#include <linux/spinlock.h>
++#include <linux/errno.h>
++#include <linux/printk.h>
++#include "tcu_alloc.h"
++
++static DEFINE_SPINLOCK(tcu_lock);
++static unsigned int tcu_max_channels = 8;
++static unsigned long tcu_claim_bitmap; /* up to 32 channels */
++static char tcu_owner_name[TCU_ALLOC_MAX_CHANNELS][32];
++
++int tcu_alloc_set_max_channels(unsigned int n)
++{
++	unsigned long flags;
++	if (n == 0 || n > TCU_ALLOC_MAX_CHANNELS)
++		return -EINVAL;
++	spin_lock_irqsave(&tcu_lock, flags);
++	if (n > tcu_max_channels)
++		tcu_max_channels = n; /* only grow; never shrink to avoid dropping claims */
++	spin_unlock_irqrestore(&tcu_lock, flags);
++	return 0;
++}
++EXPORT_SYMBOL_GPL(tcu_alloc_set_max_channels);
++
++int tcu_alloc_claim(unsigned int ch, const char *owner)
++{
++	unsigned long flags;
++	if (ch >= tcu_max_channels)
++		return -EINVAL;
++	spin_lock_irqsave(&tcu_lock, flags);
++	if (tcu_claim_bitmap & (1UL << ch)) {
++		const char *cur = tcu_owner_name[ch][0] ? tcu_owner_name[ch] : "unknown";
++		spin_unlock_irqrestore(&tcu_lock, flags);
++		pr_err("TCU: channel %u already claimed by %s, cannot assign to %s\n", ch, cur, owner ? owner : "unknown");
++		return -EBUSY;
++	}
++	tcu_claim_bitmap |= (1UL << ch);
++	if (owner)
++		strlcpy(tcu_owner_name[ch], owner, sizeof(tcu_owner_name[ch]));
++	else
++		tcu_owner_name[ch][0] = '\0';
++	spin_unlock_irqrestore(&tcu_lock, flags);
++	pr_info("TCU: channel %u claimed by %s\n", ch, owner ? owner : "unknown");
++	return 0;
++}
++EXPORT_SYMBOL_GPL(tcu_alloc_claim);
++
++void tcu_alloc_release(unsigned int ch, const char *owner)
++{
++	unsigned long flags;
++	if (ch >= tcu_max_channels)
++		return;
++	spin_lock_irqsave(&tcu_lock, flags);
++	tcu_claim_bitmap &= ~(1UL << ch);
++	tcu_owner_name[ch][0] = '\0';
++	spin_unlock_irqrestore(&tcu_lock, flags);
++	pr_info("TCU: channel %u released (by %s)\n", ch, owner ? owner : "unknown");
++}
++EXPORT_SYMBOL_GPL(tcu_alloc_release);
++
++bool tcu_alloc_is_claimed(unsigned int ch)
++{
++	bool ret;
++	unsigned long flags;
++	if (ch >= tcu_max_channels)
++		return false;
++	spin_lock_irqsave(&tcu_lock, flags);
++	ret = tcu_claim_bitmap & (1UL << ch);
++	spin_unlock_irqrestore(&tcu_lock, flags);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(tcu_alloc_is_claimed);
++
++const char *tcu_alloc_owner(unsigned int ch)
++{
++	if (ch >= tcu_max_channels)
++		return NULL;
++	return tcu_owner_name[ch][0] ? tcu_owner_name[ch] : NULL;
++}
++EXPORT_SYMBOL_GPL(tcu_alloc_owner);
++
++MODULE_DESCRIPTION("Ingenic TCU channel ownership registry");
++MODULE_AUTHOR("Augment Agent");
++MODULE_LICENSE("GPL v2");
++
+diff --git a/4.4/misc/tcu_alloc/tcu_alloc.h b/4.4/misc/tcu_alloc/tcu_alloc.h
+new file mode 100644
+index 00000000..9c37841b
+--- /dev/null
++++ b/4.4/misc/tcu_alloc/tcu_alloc.h
+@@ -0,0 +1,19 @@
++#ifndef __TCU_ALLOC_H__
++#define __TCU_ALLOC_H__
++
++#include <linux/types.h>
++
++/* Simple central registry for Ingenic TCU channel ownership.
++ * First claimant wins; subsequent claimants get -EBUSY.
++ */
++
++#define TCU_ALLOC_MAX_CHANNELS 16
++
++int tcu_alloc_set_max_channels(unsigned int n);
++int tcu_alloc_claim(unsigned int ch, const char *owner);
++void tcu_alloc_release(unsigned int ch, const char *owner);
++bool tcu_alloc_is_claimed(unsigned int ch);
++const char *tcu_alloc_owner(unsigned int ch);
++
++#endif /* __TCU_ALLOC_H__ */
++
+diff --git a/Kbuild b/Kbuild
+index af22f82a..d5555952 100644
+--- a/Kbuild
++++ b/Kbuild
+@@ -25,11 +25,9 @@ ifeq ($(KERNEL_VERSION),3.10)
+ endif
+ 
+ 
+-# Build TCU allocator (central ownership registry) for 3.10
+-ifeq ($(KERNEL_VERSION),3.10)
+-    $(info Building TCU allocator for Kernel $(KERNEL_VERSION))
+-    include $(src)/$(KERNEL_VERSION)/misc/tcu_alloc/Kbuild
+-endif
++# Build TCU allocator (central ownership registry) for both 3.10 and 4.4
++$(info Building TCU allocator for Kernel $(KERNEL_VERSION))
++include $(src)/$(KERNEL_VERSION)/misc/tcu_alloc/Kbuild
+ 
+ ifeq ($(KERNEL_VERSION),3.10)
+     $(info Building PWM for Kernel $(KERNEL_VERSION))
+-- 
+2.52.0
+

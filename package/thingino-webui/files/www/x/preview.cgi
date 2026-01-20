@@ -534,8 +534,8 @@ FONTS=$(ls -1 $OSD_FONT_PATH)
           </div>
           <div class="col col-md-6">
             <h6>Thresholds</h6>
-            <% field_number_range "daynight_total_gain_night_threshold" "Switch to night mode above" "0,10000,1" %>
-            <% field_number_range "daynight_total_gain_day_threshold" "Switch to day mode below" "0,10000,1" %>
+            <% field_number_range "daynight_total_gain_night_threshold" "Switch to night mode above" "0,1000000,1" %>
+            <% field_number_range "daynight_total_gain_day_threshold" "Switch to day mode below" "0,1000000,1" %>
           </div>
         </div>
       </div>
